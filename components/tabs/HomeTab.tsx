@@ -1,0 +1,451 @@
+'use client'
+
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { Phrase } from '@/types'
+
+interface Props {
+  currentPhrase: Phrase
+  onPractice: () => void
+  onNextPhrase: () => void
+  onXpGain: (amount: number) => void
+}
+
+export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpGain }: Props) {
+  const [step1, setStep1] = useState(false)
+  const [step2, setStep2] = useState(false)
+  const [step3, setStep3] = useState(false)
+  const [playing, setPlaying]       = useState(false)
+  const [copied, setCopied]         = useState(false)
+  const [xpGained, setXpGained]     = useState(0)
+  const [showComplete, setShowComplete] = useState(false)
+
+  // アニメーション状態
+  const [sliding, setSliding]           = useState(false)
+  const [cardKey, setCardKey]           = useState(0)
+  const [showGoldFlash, setShowGoldFlash] = useState(false)
+  const [xpFloatKey, setXpFloatKey]     = useState(0)
+  const [showXpFloat, setShowXpFloat]   = useState(false)
+  const [showStamp, setShowStamp]       = useState(false)
+  const [dotJustDone, setDotJustDone]   = useState<number | null>(null)
+  const [showQuestBanner, setShowQuestBanner] = useState(false)
+  const [rainbowThreads, setRainbowThreads]   = useState(false)
+  const [showSocialXp, setShowSocialXp] = useState(false)
+
+  const skipResetRef = useRef(false)
+
+  // フレーズ変更でリセット
+  useEffect(() => {
+    if (skipResetRef.current) { skipResetRef.current = false; return }
+    setStep1(false); setStep2(false); setStep3(false)
+    setShowComplete(false); setXpGained(0)
+    setShowStamp(false)
+    setCardKey(k => k + 1)
+    const t = setTimeout(() => setStep1(true), 700)
+    return () => clearTimeout(t)
+  }, [currentPhrase.en])
+
+  // 全ステップ完了 → クリアオーバーレイ
+  useEffect(() => {
+    if (step1 && step2 && step3 && !showComplete) {
+      const t = setTimeout(() => setShowComplete(true), 350)
+      return () => clearTimeout(t)
+    }
+  }, [step1, step2, step3, showComplete])
+
+  const completedCount = [step1, step2, step3].filter(Boolean).length
+
+  /* ── フレーズ切り替え（スライドアニメーション付き） ── */
+  const handleNext = useCallback(() => {
+    setSliding(true)
+    setTimeout(() => {
+      skipResetRef.current = true
+      onNextPhrase()
+      setStep1(false); setStep2(false); setStep3(false)
+      setShowComplete(false); setXpGained(0)
+      setShowStamp(false)
+      setSliding(false)
+      setCardKey(k => k + 1)
+      setTimeout(() => setStep1(true), 700)
+    }, 220)
+  }, [onNextPhrase])
+
+  /* ── 声に出すボタン ── */
+  const handlePlay = useCallback(() => {
+    onPractice()
+    setPlaying(true)
+    setTimeout(() => setPlaying(false), 2200)
+
+    if (!step2) {
+      setStep2(true)
+      onXpGain(20)
+      setXpGained(p => p + 20)
+
+      // ゴールドフラッシュ
+      setShowGoldFlash(true)
+      setTimeout(() => setShowGoldFlash(false), 600)
+
+      // XPフロート
+      setXpFloatKey(k => k + 1)
+      setShowXpFloat(true)
+      setTimeout(() => setShowXpFloat(false), 1200)
+
+      // スタンプ
+      setShowStamp(true)
+
+      // ドットバウンス（index 1 = step2）
+      setDotJustDone(1)
+      setTimeout(() => setDotJustDone(null), 700)
+    }
+  }, [onPractice, onXpGain, step2])
+
+  /* ── Threads投稿ボタン ── */
+  const handleThreads = useCallback(async () => {
+    const text =
+      `今日の英語フレーズ💬\n` +
+      `${currentPhrase.en}\n` +
+      `→ ${currentPhrase.ja}\n` +
+      `使える場面：${currentPhrase.sit}\n` +
+      `#英会話 #毎日英語 #しろくま英会話`
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
+    }
+    setCopied(true)
+    setTimeout(() => setCopied(false), 3000)
+
+    if (!step3) {
+      setStep3(true)
+      onXpGain(30)
+      setXpGained(p => p + 30)
+
+      // 虹色フラッシュ
+      setRainbowThreads(true)
+      setTimeout(() => setRainbowThreads(false), 850)
+
+      // 社会的XPフロート
+      setShowSocialXp(true)
+      setTimeout(() => setShowSocialXp(false), 1500)
+
+      // ドットバウンス（index 2 = step3）
+      setDotJustDone(2)
+      setTimeout(() => setDotJustDone(null), 700)
+
+      // クエスト完了バナー（step1&step2も済みのはずなので全完了）
+      setTimeout(() => {
+        setShowQuestBanner(true)
+        setTimeout(() => setShowQuestBanner(false), 3500)
+      }, 150)
+    }
+  }, [currentPhrase, onXpGain, step3])
+
+  return (
+    <div className="flex flex-col gap-3 animate-fade-up">
+
+      {/* ── ゴールドフラッシュオーバーレイ ── */}
+      {showGoldFlash && (
+        <div
+          className="fixed inset-0 pointer-events-none"
+          style={{
+            zIndex: 300,
+            background: 'radial-gradient(ellipse at center, rgba(255,215,0,0.28) 0%, rgba(255,215,0,0.06) 60%, transparent 100%)',
+            animation: 'goldFlash 0.55s ease forwards',
+          }}
+        />
+      )}
+
+      {/* ── XPフロート ── */}
+      {showXpFloat && (
+        <div
+          key={xpFloatKey}
+          className="fixed pointer-events-none"
+          style={{
+            left: '50%',
+            top: '50%',
+            zIndex: 301,
+            fontFamily: "'DotGothic16', sans-serif",
+            fontSize: '22px',
+            color: 'var(--gold)',
+            fontWeight: 700,
+            textShadow: '0 2px 12px rgba(255,215,0,0.7)',
+            animation: 'xpFloat 1.15s ease forwards',
+          }}
+        >
+          🎉 +20 XP
+        </div>
+      )}
+
+      {/* ── 社会的XPフロート ── */}
+      {showSocialXp && (
+        <div
+          className="fixed pointer-events-none"
+          style={{
+            left: '50%',
+            top: '58%',
+            zIndex: 301,
+            fontFamily: "'DotGothic16', sans-serif",
+            fontSize: '12px',
+            color: 'var(--green)',
+            fontWeight: 700,
+            textShadow: '0 2px 8px rgba(74,222,128,0.6)',
+            whiteSpace: 'nowrap',
+            animation: 'socialFloat 1.4s ease forwards',
+          }}
+        >
+          📣 SNS発信 +社会的XP獲得！
+        </div>
+      )}
+
+      {/* ── クエスト完了バナー ── */}
+      {showQuestBanner && (
+        <div
+          className="fixed left-0 right-0 flex items-center justify-center gap-2 py-3 px-4"
+          style={{
+            top: '76px',
+            zIndex: 60,
+            background: 'linear-gradient(135deg, #FFD700 0%, #FFA500 100%)',
+            animation: 'questBannerSlide 3.5s ease forwards',
+            fontFamily: "'DotGothic16', sans-serif",
+            fontSize: '13px',
+            color: '#1a1000',
+            fontWeight: 700,
+            boxShadow: '0 6px 24px rgba(255,215,0,0.5)',
+            letterSpacing: '0.5px',
+          }}
+        >
+          🏆 今日のクエスト完了！おめでとう！
+        </div>
+      )}
+
+      {/* ── コピー完了トースト ── */}
+      <div
+        className="fixed top-20 left-1/2 z-50 px-5 py-3 rounded-xl transition-all duration-300"
+        style={{
+          fontFamily: "'Noto Sans JP', sans-serif",
+          fontSize: '13px',
+          background: 'var(--green)',
+          color: '#0a1a0a',
+          fontWeight: 700,
+          boxShadow: '0 4px 20px rgba(74,222,128,0.4)',
+          whiteSpace: 'nowrap',
+          transform: copied ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(-70px)',
+          opacity: copied ? 1 : 0,
+          pointerEvents: 'none',
+        }}
+      >
+        ✓ コピーしました！Threadsに貼り付けてね
+      </div>
+
+      {/* ── クリア画面 ── */}
+      {showComplete && (
+        <CompletionOverlay
+          xp={xpGained}
+          onNext={() => { handleNext(); setShowComplete(false) }}
+          onClose={() => setShowComplete(false)}
+        />
+      )}
+
+      {/* ── ① バッジ + メッセージ ── */}
+      <div className="flex items-center justify-between">
+        <span className="badge-mission">⚡ 今日のミッション</span>
+        <span
+          className="text-[12px]"
+          style={{ fontFamily: "'Noto Sans JP', sans-serif", color: 'var(--text3)' }}
+        >
+          今日はこれだけでOK
+        </span>
+      </div>
+
+      {/* ── ② メインフレーズカード ── */}
+      <div
+        key={cardKey}
+        className={`phrase-main-card${sliding ? ' sliding' : ''}`}
+      >
+        {/* 発音練習済みスタンプ */}
+        {showStamp && <div className="phrase-stamp">✓ 発音練習済み</div>}
+
+        {/* 英語フレーズ */}
+        <div
+          className="text-center font-bold leading-snug mb-3"
+          style={{
+            fontFamily: "'Noto Sans JP', sans-serif",
+            fontSize: 'clamp(18px, 5vw, 26px)',
+            color: 'var(--text)',
+            letterSpacing: '0.3px',
+          }}
+        >
+          {currentPhrase.en}
+        </div>
+
+        {/* 日本語訳 */}
+        <div
+          className="text-center text-[15px] mb-4"
+          style={{ fontFamily: "'Noto Sans JP', sans-serif", color: 'var(--text2)' }}
+        >
+          {currentPhrase.ja}
+        </div>
+
+        {/* 使える場面 + 次へボタン */}
+        <div className="flex items-center justify-between">
+          <span className="badge-situation">🎯 {currentPhrase.sit}</span>
+          <button
+            onClick={handleNext}
+            disabled={sliding}
+            style={{
+              fontFamily: "'Noto Sans JP', sans-serif",
+              fontSize: '12px',
+              color: 'var(--text3)',
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              padding: '4px 0',
+              WebkitTapHighlightColor: 'transparent',
+            }}
+          >
+            次へ →
+          </button>
+        </div>
+      </div>
+
+      {/* ── ③ アクションボタン ── */}
+      <div className="grid grid-cols-2 gap-3">
+        <button
+          className={`btn-gold-main ${step2 ? 'done' : ''}`}
+          onClick={handlePlay}
+          disabled={playing}
+        >
+          <span>{playing ? '♪' : step2 ? '✓' : '🎤'}</span>
+          <span>{playing ? '再生中' : step2 ? '完了！' : '声に出す'}</span>
+        </button>
+
+        <button
+          className={`btn-green-main ${step3 ? 'done' : ''} ${rainbowThreads ? 'rainbow-flash' : ''}`}
+          onClick={handleThreads}
+        >
+          <span>{step3 ? '✓' : '📤'}</span>
+          <span>{step3 ? 'コピー済み' : 'Threads投稿'}</span>
+        </button>
+      </div>
+
+      {/* ── ④ 進捗ドット ── */}
+      <div className="flex items-center justify-center gap-4 py-1">
+        <span
+          className="text-[12px]"
+          style={{ fontFamily: "'Noto Sans JP', sans-serif", color: 'var(--text3)' }}
+        >
+          今日の達成度
+        </span>
+        {[
+          { done: step1, active: !step1 },
+          { done: step2, active: step1 && !step2 },
+          { done: step3, active: step2 && !step3 },
+        ].map((s, i) => (
+          <div
+            key={i}
+            className={[
+              'progress-dot',
+              s.done ? 'done' : s.active ? 'current' : 'pending',
+              dotJustDone === i ? 'dot-bounce' : '',
+            ].join(' ')}
+          />
+        ))}
+        <span
+          className="text-[12px] font-bold"
+          style={{
+            fontFamily: "'DotGothic16', sans-serif",
+            color: completedCount === 3 ? 'var(--green)' : 'var(--text3)',
+          }}
+        >
+          {completedCount}/3
+        </span>
+      </div>
+
+    </div>
+  )
+}
+
+/* ── クリア完了オーバーレイ ── */
+function CompletionOverlay({
+  xp, onNext, onClose,
+}: { xp: number; onNext: () => void; onClose: () => void }) {
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-center justify-center p-6"
+      style={{ background: 'rgba(0,0,0,0.88)', backdropFilter: 'blur(8px)' }}
+    >
+      <div
+        className="w-full max-w-sm p-8 text-center"
+        style={{
+          background: 'var(--card)',
+          borderRadius: '24px',
+          border: '1px solid rgba(255,215,0,0.2)',
+          boxShadow: '0 24px 64px rgba(0,0,0,0.5), 0 0 40px rgba(255,215,0,0.08)',
+          animation: 'scaleIn 0.3s ease',
+        }}
+      >
+        <div className="text-[64px] mb-3" style={{ animation: 'starPop 0.5s ease' }}>⭐</div>
+
+        <div
+          className="text-[22px] font-bold mb-1"
+          style={{ fontFamily: "'DotGothic16', sans-serif", color: 'var(--gold)' }}
+        >
+          今日もクリア！
+        </div>
+
+        <div
+          className="text-[13px] mb-5"
+          style={{ fontFamily: "'Noto Sans JP', sans-serif", color: 'var(--text2)' }}
+        >
+          これだけでOK。また明日も続けよう！
+        </div>
+
+        {xp > 0 && (
+          <div
+            className="text-[28px] font-bold mb-5 py-3 rounded-xl"
+            style={{
+              fontFamily: "'DotGothic16', sans-serif",
+              color: 'var(--green)',
+              background: 'rgba(74,222,128,0.08)',
+              border: '1px solid rgba(74,222,128,0.2)',
+            }}
+          >
+            +{xp} EXP
+          </div>
+        )}
+
+        <div className="flex gap-3">
+          <button
+            onClick={onNext}
+            style={{
+              flex: 1,
+              fontFamily: "'Noto Sans JP', sans-serif",
+              fontSize: '14px',
+              fontWeight: 700,
+              padding: '14px',
+              borderRadius: '14px',
+              border: 'none',
+              background: 'linear-gradient(135deg, #FFD700, #FFA500)',
+              color: '#1a1000',
+              boxShadow: '0 4px 16px rgba(255,215,0,0.3)',
+              cursor: 'pointer',
+            }}
+          >
+            次のフレーズ ▶
+          </button>
+          <button
+            onClick={onClose}
+            className="btn-ghost"
+            style={{ flex: 1, fontSize: '14px' }}
+          >
+            また明日！
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
