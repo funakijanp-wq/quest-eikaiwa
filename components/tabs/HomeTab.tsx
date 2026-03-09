@@ -10,14 +10,64 @@ interface Props {
   onXpGain: (amount: number) => void
 }
 
+interface PronunciationResult {
+  recognized: string
+  score: number
+  words: { word: string; correct: boolean }[]
+  xp: number
+  label: string
+}
+
+// Web Speech API型定義（lib.domに含まれていないブラウザ向け）
+interface SpeechRecognitionInstance {
+  lang: string
+  interimResults: boolean
+  maxAlternatives: number
+  onstart: (() => void) | null
+  onresult: ((event: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null
+  onerror: ((event: { error: string }) => void) | null
+  onend: (() => void) | null
+  start: () => void
+  stop: () => void
+}
+type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance
+
+function normalizeWord(w: string) {
+  return w.toLowerCase().replace(/[^a-z']/g, '')
+}
+
+function calcPronunciation(phrase: string, recognized: string): PronunciationResult {
+  const refWords = phrase.split(/\s+/).map(normalizeWord).filter(Boolean)
+  const recWords = recognized.split(/\s+/).map(normalizeWord).filter(Boolean)
+
+  const matched = refWords.filter((w, i) => w === recWords[i]).length
+  const score = Math.round((matched / refWords.length) * 100)
+
+  const words = refWords.map((word, i) => ({
+    word: phrase.split(/\s+/)[i] ?? word,
+    correct: word === recWords[i],
+  }))
+
+  let xp = 5
+  let label = '🔄 もう一度！ +5XP'
+  if (score >= 90) { xp = 30; label = '🏆 Perfect! +30XP' }
+  else if (score >= 70) { xp = 20; label = '⭐ Good! +20XP' }
+  else if (score >= 50) { xp = 10; label = '👍 Nice try! +10XP' }
+
+  return { recognized, score, words, xp, label }
+}
+
 export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpGain }: Props) {
   const [step1, setStep1] = useState(false)
   const [step2, setStep2] = useState(false)
   const [step3, setStep3] = useState(false)
-  const [playing, setPlaying]       = useState(false)
+  const [listening, setListening]   = useState(false)
   const [copied, setCopied]         = useState(false)
   const [xpGained, setXpGained]     = useState(0)
   const [showComplete, setShowComplete] = useState(false)
+  const [pronResult, setPronResult] = useState<PronunciationResult | null>(null)
+  const [pronError, setPronError]   = useState<string | null>(null)
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null)
 
   // アニメーション状態
   const [sliding, setSliding]           = useState(false)
@@ -39,6 +89,8 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
     setStep1(false); setStep2(false); setStep3(false)
     setShowComplete(false); setXpGained(0)
     setShowStamp(false)
+    setPronResult(null)
+    setPronError(null)
     setCardKey(k => k + 1)
     const t = setTimeout(() => setStep1(true), 700)
     return () => clearTimeout(t)
@@ -63,40 +115,82 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
       setStep1(false); setStep2(false); setStep3(false)
       setShowComplete(false); setXpGained(0)
       setShowStamp(false)
+      setPronResult(null)
+      setPronError(null)
       setSliding(false)
       setCardKey(k => k + 1)
       setTimeout(() => setStep1(true), 700)
     }, 220)
   }, [onNextPhrase])
 
-  /* ── 声に出すボタン ── */
-  const handlePlay = useCallback(() => {
-    onPractice()
-    setPlaying(true)
-    setTimeout(() => setPlaying(false), 2200)
+  /* ── 発音チェックボタン ── */
+  const handlePronunciationCheck = useCallback(() => {
+    setPronError(null)
+    setPronResult(null)
 
-    if (!step2) {
-      setStep2(true)
-      onXpGain(20)
-      setXpGained(p => p + 20)
-
-      // ゴールドフラッシュ
-      setShowGoldFlash(true)
-      setTimeout(() => setShowGoldFlash(false), 600)
-
-      // XPフロート
-      setXpFloatKey(k => k + 1)
-      setShowXpFloat(true)
-      setTimeout(() => setShowXpFloat(false), 1200)
-
-      // スタンプ
-      setShowStamp(true)
-
-      // ドットバウンス（index 1 = step2）
-      setDotJustDone(1)
-      setTimeout(() => setDotJustDone(null), 700)
+    const w = window as Window & {
+      SpeechRecognition?: SpeechRecognitionConstructor
+      webkitSpeechRecognition?: SpeechRecognitionConstructor
     }
-  }, [onPractice, onXpGain, step2])
+    const SpeechRecognitionAPI = w.SpeechRecognition || w.webkitSpeechRecognition
+
+    if (!SpeechRecognitionAPI) {
+      setPronError('お使いのブラウザは音声認識に対応していません')
+      return
+    }
+
+    const recognition = new SpeechRecognitionAPI()
+    recognitionRef.current = recognition
+    recognition.lang = 'en-US'
+    recognition.interimResults = false
+    recognition.maxAlternatives = 1
+
+    recognition.onstart = () => {
+      setListening(true)
+      onPractice()
+    }
+
+    recognition.onresult = (event) => {
+      const text = event.results[0][0].transcript
+      const result = calcPronunciation(currentPhrase.en, text)
+      setPronResult(result)
+      setListening(false)
+
+      if (!step2) {
+        setStep2(true)
+        onXpGain(result.xp)
+        setXpGained(p => p + result.xp)
+
+        setShowGoldFlash(true)
+        setTimeout(() => setShowGoldFlash(false), 600)
+
+        setXpFloatKey(k => k + 1)
+        setShowXpFloat(true)
+        setTimeout(() => setShowXpFloat(false), 1200)
+
+        setShowStamp(true)
+        setDotJustDone(1)
+        setTimeout(() => setDotJustDone(null), 700)
+      }
+    }
+
+    recognition.onerror = (event) => {
+      setListening(false)
+      if (event.error === 'not-allowed') {
+        setPronError('マイクへのアクセスを許可してください')
+      } else if (event.error === 'no-speech') {
+        setPronError('音声が検出されませんでした。もう一度試してください')
+      } else {
+        setPronError('録音エラーが発生しました。もう一度試してください')
+      }
+    }
+
+    recognition.onend = () => {
+      setListening(false)
+    }
+
+    recognition.start()
+  }, [currentPhrase.en, onPractice, onXpGain, step2])
 
   /* ── Threads投稿ボタン ── */
   const handleThreads = useCallback(async () => {
@@ -176,7 +270,7 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
             animation: 'xpFloat 1.15s ease forwards',
           }}
         >
-          🎉 +20 XP
+          🎉 +{pronResult?.xp ?? 20} XP
         </div>
       )}
 
@@ -312,15 +406,26 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
         </div>
       </div>
 
+      {/* ── 発音チェック結果パネル ── */}
+      {(pronResult || pronError || listening) && (
+        <PronunciationPanel
+          result={pronResult}
+          error={pronError}
+          listening={listening}
+          onRetry={() => { setPronResult(null); setPronError(null); handlePronunciationCheck() }}
+        />
+      )}
+
       {/* ── ③ アクションボタン ── */}
       <div className="grid grid-cols-2 gap-3">
         <button
-          className={`btn-gold-main ${step2 ? 'done' : ''}`}
-          onClick={handlePlay}
-          disabled={playing}
+          className={`btn-gold-main ${step2 ? 'done' : ''} ${listening ? 'pron-listening' : ''}`}
+          onClick={listening ? undefined : handlePronunciationCheck}
+          disabled={listening}
+          style={listening ? { animation: 'micPulse 0.8s ease-in-out infinite' } : undefined}
         >
-          <span>{playing ? '♪' : step2 ? '✓' : '🎤'}</span>
-          <span>{playing ? '再生中' : step2 ? '完了！' : '声に出す'}</span>
+          <span>{listening ? '🔴' : step2 ? '✓' : '🎤'}</span>
+          <span>{listening ? '聞いています...' : step2 ? '完了！' : '発音チェック'}</span>
         </button>
 
         <button
@@ -365,6 +470,179 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
         </span>
       </div>
 
+    </div>
+  )
+}
+
+/* ── 発音チェック結果パネル ── */
+function PronunciationPanel({
+  result, error, listening, onRetry,
+}: {
+  result: PronunciationResult | null
+  error: string | null
+  listening: boolean
+  onRetry: () => void
+}) {
+  if (listening) {
+    return (
+      <div
+        className="rounded-2xl p-4 text-center"
+        style={{
+          background: 'rgba(239,68,68,0.08)',
+          border: '1px solid rgba(239,68,68,0.3)',
+        }}
+      >
+        <div
+          style={{
+            fontFamily: "'Noto Sans JP', sans-serif",
+            fontSize: '14px',
+            color: '#ef4444',
+            fontWeight: 700,
+            animation: 'micPulse 0.8s ease-in-out infinite',
+          }}
+        >
+          🎙️ 聞いています...
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div
+        className="rounded-2xl p-4 text-center"
+        style={{
+          background: 'rgba(239,68,68,0.08)',
+          border: '1px solid rgba(239,68,68,0.3)',
+        }}
+      >
+        <div
+          style={{
+            fontFamily: "'Noto Sans JP', sans-serif",
+            fontSize: '13px',
+            color: '#ef4444',
+            marginBottom: '10px',
+          }}
+        >
+          ⚠️ {error}
+        </div>
+        <button
+          onClick={onRetry}
+          style={{
+            fontFamily: "'Noto Sans JP', sans-serif",
+            fontSize: '13px',
+            fontWeight: 700,
+            padding: '8px 20px',
+            borderRadius: '10px',
+            border: 'none',
+            background: 'rgba(239,68,68,0.15)',
+            color: '#ef4444',
+            cursor: 'pointer',
+          }}
+        >
+          もう一度
+        </button>
+      </div>
+    )
+  }
+
+  if (!result) return null
+
+  const scoreColor = result.score >= 90 ? '#FFD700' : result.score >= 70 ? '#4ade80' : result.score >= 50 ? '#60a5fa' : '#ef4444'
+
+  return (
+    <div
+      className="rounded-2xl p-4"
+      style={{
+        background: 'var(--card)',
+        border: '1px solid rgba(255,255,255,0.08)',
+        animation: 'scaleIn 0.25s ease',
+      }}
+    >
+      {/* スコア */}
+      <div className="text-center mb-3">
+        <div
+          style={{
+            fontFamily: "'DotGothic16', sans-serif",
+            fontSize: '48px',
+            color: scoreColor,
+            lineHeight: 1,
+            textShadow: `0 0 20px ${scoreColor}55`,
+          }}
+        >
+          {result.score}
+        </div>
+        <div
+          style={{
+            fontFamily: "'Noto Sans JP', sans-serif",
+            fontSize: '11px',
+            color: 'var(--text3)',
+          }}
+        >
+          点 / 100点
+        </div>
+        <div
+          className="mt-1"
+          style={{
+            fontFamily: "'DotGothic16', sans-serif",
+            fontSize: '13px',
+            color: scoreColor,
+          }}
+        >
+          {result.label}
+        </div>
+      </div>
+
+      {/* 認識テキスト */}
+      <div
+        className="text-center text-[12px] mb-3 px-2"
+        style={{
+          fontFamily: "'Noto Sans JP', sans-serif",
+          color: 'var(--text3)',
+        }}
+      >
+        認識: &ldquo;{result.recognized}&rdquo;
+      </div>
+
+      {/* 単語ハイライト */}
+      <div className="flex flex-wrap justify-center gap-1 mb-4">
+        {result.words.map((w, i) => (
+          <span
+            key={i}
+            style={{
+              fontFamily: "'Noto Sans JP', sans-serif",
+              fontSize: '13px',
+              fontWeight: 700,
+              padding: '3px 8px',
+              borderRadius: '8px',
+              background: w.correct ? 'rgba(74,222,128,0.15)' : 'rgba(239,68,68,0.15)',
+              color: w.correct ? '#4ade80' : '#ef4444',
+              border: `1px solid ${w.correct ? 'rgba(74,222,128,0.3)' : 'rgba(239,68,68,0.3)'}`,
+            }}
+          >
+            {w.word}
+          </span>
+        ))}
+      </div>
+
+      {/* もう一度ボタン */}
+      <button
+        onClick={onRetry}
+        style={{
+          width: '100%',
+          fontFamily: "'Noto Sans JP', sans-serif",
+          fontSize: '13px',
+          fontWeight: 700,
+          padding: '10px',
+          borderRadius: '12px',
+          border: '1px solid rgba(255,255,255,0.1)',
+          background: 'rgba(255,255,255,0.05)',
+          color: 'var(--text2)',
+          cursor: 'pointer',
+        }}
+      >
+        🔄 もう一度チャレンジ
+      </button>
     </div>
   )
 }
