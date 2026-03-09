@@ -62,6 +62,7 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
   const [step2, setStep2] = useState(false)
   const [step3, setStep3] = useState(false)
   const [listening, setListening]   = useState(false)
+  const [playing, setPlaying]       = useState(false)
   const [copied, setCopied]         = useState(false)
   const [xpGained, setXpGained]     = useState(0)
   const [showComplete, setShowComplete] = useState(false)
@@ -122,6 +123,19 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
       setTimeout(() => setStep1(true), 700)
     }, 220)
   }, [onNextPhrase])
+
+  /* ── お手本を聞くボタン ── */
+  const handlePlay = useCallback(() => {
+    if (playing) return
+    window.speechSynthesis.cancel()
+    const utter = new SpeechSynthesisUtterance(currentPhrase.en)
+    utter.lang = 'en-US'
+    utter.rate = 0.9
+    utter.onstart = () => setPlaying(true)
+    utter.onend   = () => setPlaying(false)
+    utter.onerror = () => setPlaying(false)
+    window.speechSynthesis.speak(utter)
+  }, [currentPhrase.en, playing])
 
   /* ── 発音チェックボタン ── */
   const handlePronunciationCheck = useCallback(() => {
@@ -417,17 +431,30 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
       )}
 
       {/* ── ③ アクションボタン ── */}
-      <div className="grid grid-cols-2 gap-3">
-        <button
-          className={`btn-gold-main ${step2 ? 'done' : ''} ${listening ? 'pron-listening' : ''}`}
-          onClick={listening ? undefined : handlePronunciationCheck}
-          disabled={listening}
-          style={listening ? { animation: 'micPulse 0.8s ease-in-out infinite' } : undefined}
-        >
-          <span>{listening ? '🔴' : step2 ? '✓' : '🎤'}</span>
-          <span>{listening ? '聞いています...' : step2 ? '完了！' : '発音チェック'}</span>
-        </button>
+      <div className="flex flex-col gap-3">
+        {/* お手本 + 発音チェック */}
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            className="btn-gold-main"
+            onClick={handlePlay}
+            disabled={playing}
+          >
+            <span>{playing ? '♪' : '🔊'}</span>
+            <span>{playing ? '再生中...' : 'お手本を聞く'}</span>
+          </button>
 
+          <button
+            className={`btn-gold-main ${step2 ? 'done' : ''} ${listening ? 'pron-listening' : ''}`}
+            onClick={listening ? undefined : handlePronunciationCheck}
+            disabled={listening}
+            style={listening ? { animation: 'micPulse 0.8s ease-in-out infinite' } : undefined}
+          >
+            <span>{listening ? '🔴' : step2 ? '✓' : '🎤'}</span>
+            <span>{listening ? '聞いています...' : step2 ? '完了！' : '発音チェック'}</span>
+          </button>
+        </div>
+
+        {/* Threads投稿 */}
         <button
           className={`btn-green-main ${step3 ? 'done' : ''} ${rainbowThreads ? 'rainbow-flash' : ''}`}
           onClick={handleThreads}
