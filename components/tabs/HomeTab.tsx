@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Phrase } from '@/types'
+import { phrases } from '@/data/phrases'
 
 interface Props {
   currentPhrase: Phrase
@@ -31,6 +32,16 @@ interface SpeechRecognitionInstance {
   stop: () => void
 }
 type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance
+
+const OCCUPATION_OPTIONS = [
+  { value: 'all', label: '🌍 すべて' },
+  { value: 'general', label: '💬 日常会話' },
+  { value: 'therapist', label: '🦴 整体師・セラピスト' },
+  { value: 'business', label: '💼 営業・ビジネス' },
+  { value: 'nurse', label: '🏥 看護師・医療' },
+  { value: 'care', label: '👴 介護・福祉' },
+  { value: 'trainer', label: '💪 トレーナー・インストラクター' },
+]
 
 function normalizeWord(w: string) {
   return w.toLowerCase().replace(/[^a-z']/g, '')
@@ -82,7 +93,21 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
   const [rainbowThreads, setRainbowThreads]   = useState(false)
   const [showSocialXp, setShowSocialXp] = useState(false)
 
+  // 職業フィルター・バリエーション
+  const [selectedOccupation, setSelectedOccupation] = useState('all')
+  const [localIdx, setLocalIdx] = useState(0)
+  const [showVariations, setShowVariations] = useState(false)
+
   const skipResetRef = useRef(false)
+
+  // フィルタリングされたフレーズ
+  const filteredPhrases = selectedOccupation === 'all'
+    ? phrases
+    : phrases.filter(p => p.occupation?.includes(selectedOccupation))
+
+  const displayPhrase = filteredPhrases.length > 0
+    ? filteredPhrases[localIdx % filteredPhrases.length]
+    : currentPhrase
 
   // フレーズ変更でリセット
   useEffect(() => {
@@ -92,10 +117,27 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
     setShowStamp(false)
     setPronResult(null)
     setPronError(null)
+    setShowVariations(false)
     setCardKey(k => k + 1)
     const t = setTimeout(() => setStep1(true), 700)
     return () => clearTimeout(t)
-  }, [currentPhrase.en])
+  }, [displayPhrase.en])
+
+  // 職業フィルター変更でリセット
+  useEffect(() => {
+    setLocalIdx(0)
+    setShowVariations(false)
+    setStep1(false); setStep2(false); setStep3(false)
+    setShowComplete(false); setXpGained(0)
+    setShowStamp(false); setPronResult(null); setPronError(null)
+    setSliding(true)
+    setCardKey(k => k + 1)
+    const t = setTimeout(() => {
+      setSliding(false)
+      setTimeout(() => setStep1(true), 700)
+    }, 220)
+    return () => clearTimeout(t)
+  }, [selectedOccupation])
 
   // 全ステップ完了 → クリアオーバーレイ
   useEffect(() => {
@@ -112,12 +154,14 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
     setSliding(true)
     setTimeout(() => {
       skipResetRef.current = true
+      setLocalIdx(i => i + 1)
       onNextPhrase()
       setStep1(false); setStep2(false); setStep3(false)
       setShowComplete(false); setXpGained(0)
       setShowStamp(false)
       setPronResult(null)
       setPronError(null)
+      setShowVariations(false)
       setSliding(false)
       setCardKey(k => k + 1)
       setTimeout(() => setStep1(true), 700)
@@ -128,14 +172,14 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
   const handlePlay = useCallback(() => {
     if (playing) return
     window.speechSynthesis.cancel()
-    const utter = new SpeechSynthesisUtterance(currentPhrase.en)
+    const utter = new SpeechSynthesisUtterance(displayPhrase.en)
     utter.lang = 'en-US'
     utter.rate = 0.9
     utter.onstart = () => setPlaying(true)
     utter.onend   = () => setPlaying(false)
     utter.onerror = () => setPlaying(false)
     window.speechSynthesis.speak(utter)
-  }, [currentPhrase.en, playing])
+  }, [displayPhrase.en, playing])
 
   /* ── 発音チェックボタン ── */
   const handlePronunciationCheck = useCallback(() => {
@@ -166,7 +210,7 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
 
     recognition.onresult = (event) => {
       const text = event.results[0][0].transcript
-      const result = calcPronunciation(currentPhrase.en, text)
+      const result = calcPronunciation(displayPhrase.en, text)
       setPronResult(result)
       setListening(false)
 
@@ -204,15 +248,15 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
     }
 
     recognition.start()
-  }, [currentPhrase.en, onPractice, onXpGain, step2])
+  }, [displayPhrase.en, onPractice, onXpGain, step2])
 
   /* ── Threads投稿ボタン ── */
   const handleThreads = useCallback(async () => {
     const text =
       `今日の英語フレーズ💬\n` +
-      `${currentPhrase.en}\n` +
-      `→ ${currentPhrase.ja}\n` +
-      `使える場面：${currentPhrase.sit}\n` +
+      `${displayPhrase.en}\n` +
+      `→ ${displayPhrase.ja}\n` +
+      `使える場面：${displayPhrase.sit}\n` +
       `#英会話 #毎日英語 #しろくま英会話`
     try {
       await navigator.clipboard.writeText(text)
@@ -250,7 +294,7 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
         setTimeout(() => setShowQuestBanner(false), 3500)
       }, 150)
     }
-  }, [currentPhrase, onXpGain, step3])
+  }, [displayPhrase, onXpGain, step3])
 
   return (
     <div className="flex flex-col gap-3 animate-fade-up">
@@ -369,6 +413,38 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
         </span>
       </div>
 
+      {/* ── 職業フィルター ── */}
+      <div style={{ position: 'relative' }}>
+        <select
+          value={selectedOccupation}
+          onChange={e => {
+            setSelectedOccupation(e.target.value)
+          }}
+          style={{
+            width: '100%',
+            padding: '8px 12px',
+            borderRadius: '10px',
+            border: '1px solid rgba(255,215,0,0.3)',
+            background: 'var(--card)',
+            color: 'var(--text)',
+            fontFamily: "'Noto Sans JP', sans-serif",
+            fontSize: '13px',
+            fontWeight: 700,
+            appearance: 'none',
+            WebkitAppearance: 'none',
+            cursor: 'pointer',
+            backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23FFD700' d='M6 8L1 3h10z'/%3E%3C/svg%3E\")",
+            backgroundRepeat: 'no-repeat',
+            backgroundPosition: 'right 12px center',
+            paddingRight: '32px',
+          }}
+        >
+          {OCCUPATION_OPTIONS.map(opt => (
+            <option key={opt.value} value={opt.value}>{opt.label}</option>
+          ))}
+        </select>
+      </div>
+
       {/* ── ② メインフレーズカード ── */}
       <div
         key={cardKey}
@@ -387,7 +463,7 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
             letterSpacing: '0.3px',
           }}
         >
-          {currentPhrase.en}
+          {displayPhrase.en}
         </div>
 
         {/* 日本語訳 */}
@@ -395,12 +471,74 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
           className="text-center text-[15px] mb-4"
           style={{ fontFamily: "'Noto Sans JP', sans-serif", color: 'var(--text2)' }}
         >
-          {currentPhrase.ja}
+          {displayPhrase.ja}
         </div>
+
+        {/* バリエーションアコーディオン */}
+        {displayPhrase.variations && displayPhrase.variations.length > 0 && (
+          <div style={{ marginBottom: '12px' }}>
+            <button
+              onClick={() => setShowVariations(v => !v)}
+              style={{
+                width: '100%',
+                textAlign: 'left',
+                background: 'rgba(255,215,0,0.06)',
+                border: '1px solid rgba(255,215,0,0.15)',
+                borderRadius: '10px',
+                padding: '7px 12px',
+                fontFamily: "'Noto Sans JP', sans-serif",
+                fontSize: '12px',
+                color: 'var(--gold)',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <span>💡 他の言い方を見る</span>
+              <span style={{ fontSize: '10px' }}>{showVariations ? '▲' : '▼'}</span>
+            </button>
+            {showVariations && (
+              <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {displayPhrase.variations.map((v, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      background: v.style === 'casual' ? 'rgba(96,165,250,0.08)' : 'rgba(167,139,250,0.08)',
+                      border: `1px solid ${v.style === 'casual' ? 'rgba(96,165,250,0.2)' : 'rgba(167,139,250,0.2)'}`,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
+                      <span style={{
+                        fontSize: '10px',
+                        fontFamily: "'Noto Sans JP', sans-serif",
+                        fontWeight: 700,
+                        color: v.style === 'casual' ? '#60a5fa' : '#a78bfa',
+                        background: v.style === 'casual' ? 'rgba(96,165,250,0.15)' : 'rgba(167,139,250,0.15)',
+                        padding: '1px 6px',
+                        borderRadius: '4px',
+                      }}>
+                        {v.style === 'casual' ? 'カジュアル' : 'フォーマル'}
+                      </span>
+                    </div>
+                    <div style={{ fontFamily: "'Noto Sans JP', sans-serif", fontSize: '13px', color: 'var(--text)', fontWeight: 600 }}>
+                      {v.en}
+                    </div>
+                    <div style={{ fontFamily: "'Noto Sans JP', sans-serif", fontSize: '11px', color: 'var(--text3)', marginTop: '2px' }}>
+                      {v.ja}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* 使える場面 + 次へボタン */}
         <div className="flex items-center justify-between">
-          <span className="badge-situation">🎯 {currentPhrase.sit}</span>
+          <span className="badge-situation">🎯 {displayPhrase.sit}</span>
           <button
             onClick={handleNext}
             disabled={sliding}

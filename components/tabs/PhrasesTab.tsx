@@ -1,21 +1,46 @@
 'use client'
 
 import { PhraseBookEntry } from '@/types'
+import { yesno } from '@/data/yesno'
 
 interface Props { phraseBook: PhraseBookEntry[] }
 
+function Casualnessdots({ level }: { level: 1 | 2 | 3 }) {
+  return (
+    <span style={{ letterSpacing: '2px', fontSize: '11px' }}>
+      {[1, 2, 3].map(i => (
+        <span
+          key={i}
+          style={{ color: i <= level ? 'var(--gold)' : 'var(--text3)' }}
+        >
+          {i <= level ? '●' : '○'}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 export default function PhrasesTab({ phraseBook }: Props) {
+  const yesItems = yesno.filter(p => p.type === 'yes')
+  const noItems  = yesno.filter(p => p.type === 'no')
+
   if (phraseBook.length === 0) {
     return (
       <div
-        className="flex flex-col items-center justify-center py-16 animate-fade-up"
+        className="flex flex-col gap-4 animate-fade-up"
         style={{ fontFamily: "'Noto Sans JP', sans-serif" }}
       >
-        <div className="text-[56px] mb-4">📖</div>
-        <div className="text-[16px] font-bold mb-2" style={{ color: 'var(--text)' }}>まだフレーズがありません</div>
-        <div className="text-[13px] text-center" style={{ color: 'var(--text2)' }}>
-          ホームで「声に出す」を押すと<br />フレーズが記録されます
+        <div
+          className="flex flex-col items-center justify-center py-16"
+        >
+          <div className="text-[56px] mb-4">📖</div>
+          <div className="text-[16px] font-bold mb-2" style={{ color: 'var(--text)' }}>まだフレーズがありません</div>
+          <div className="text-[13px] text-center" style={{ color: 'var(--text2)' }}>
+            ホームで「声に出す」を押すと<br />フレーズが記録されます
+          </div>
         </div>
+
+        <YesNoSection yesItems={yesItems} noItems={noItems} />
       </div>
     )
   }
@@ -78,6 +103,167 @@ export default function PhrasesTab({ phraseBook }: Props) {
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Yes/No セクション */}
+      <YesNoSection yesItems={yesItems} noItems={noItems} />
+    </div>
+  )
+}
+
+function YesNoSection({
+  yesItems,
+  noItems,
+}: {
+  yesItems: typeof yesno
+  noItems: typeof yesno
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Yes バリエーション */}
+      <div>
+        <div className="section-title">✅ Yesのバリエーション</div>
+        <div className="flex flex-col gap-2">
+          {yesItems.map((p, i) => (
+            <div
+              key={i}
+              style={{
+                padding: '10px 14px',
+                borderRadius: '12px',
+                background: 'var(--card)',
+                border: '1px solid rgba(74,222,128,0.15)',
+              }}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex-1 min-w-0">
+                  <div
+                    style={{
+                      fontFamily: "'Noto Sans JP', sans-serif",
+                      fontSize: '14px',
+                      fontWeight: 700,
+                      color: 'var(--text)',
+                      marginBottom: '2px',
+                    }}
+                  >
+                    {p.en}
+                  </div>
+                  <div
+                    style={{
+                      fontFamily: "'Noto Sans JP', sans-serif",
+                      fontSize: '12px',
+                      color: 'var(--text2)',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    {p.ja}
+                  </div>
+                  <div
+                    style={{
+                      fontFamily: "'Noto Sans JP', sans-serif",
+                      fontSize: '11px',
+                      color: 'var(--text3)',
+                    }}
+                  >
+                    🎯 {p.sit}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'flex-end',
+                    gap: '2px',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Casualnessdots level={p.level} />
+                  <span
+                    style={{
+                      fontFamily: "'Noto Sans JP', sans-serif",
+                      fontSize: '10px',
+                      color: 'var(--text3)',
+                    }}
+                  >
+                    カジュアル度
+                  </span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* No バリエーション */}
+      <div>
+        <div className="section-title">❌ Noのバリエーション</div>
+        <div className="flex flex-col gap-2">
+          {noItems.map((p, i) => (
+            <div
+              key={i}
+              style={{
+                padding: '10px 14px',
+                borderRadius: '12px',
+                background: 'var(--card)',
+                border: '1px solid rgba(239,68,68,0.15)',
+              }}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex-1 min-w-0">
+                  <div
+                    style={{
+                      fontFamily: "'Noto Sans JP', sans-serif",
+                      fontSize: '14px',
+                      fontWeight: 700,
+                      color: 'var(--text)',
+                      marginBottom: '2px',
+                    }}
+                  >
+                    {p.en}
+                  </div>
+                  <div
+                    style={{
+                      fontFamily: "'Noto Sans JP', sans-serif",
+                      fontSize: '12px',
+                      color: 'var(--text2)',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    {p.ja}
+                  </div>
+                  <div
+                    style={{
+                      fontFamily: "'Noto Sans JP', sans-serif",
+                      fontSize: '11px',
+                      color: 'var(--text3)',
+                    }}
+                  >
+                    🎯 {p.sit}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'flex-end',
+                    gap: '2px',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Casualnessdots level={p.level} />
+                  <span
+                    style={{
+                      fontFamily: "'Noto Sans JP', sans-serif",
+                      fontSize: '10px',
+                      color: 'var(--text3)',
+                    }}
+                  >
+                    カジュアル度
+                  </span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   )

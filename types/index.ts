@@ -1,8 +1,24 @@
+export interface PhraseVariation {
+  style: 'casual' | 'formal'
+  en: string
+  ja: string
+}
+
+export interface YesNoPhrase {
+  en: string
+  ja: string
+  sit: string
+  level: 1 | 2 | 3
+  type: 'yes' | 'no'
+}
+
 export interface Phrase {
   en: string
   ja: string
   sit: string
   xp: number
+  variations?: PhraseVariation[]
+  occupation?: string[]
 }
 
 export interface Quest {
