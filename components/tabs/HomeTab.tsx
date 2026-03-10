@@ -168,6 +168,15 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
     }, 220)
   }, [onNextPhrase])
 
+  /* ── テキスト読み上げ共通 ── */
+  const playText = useCallback((text: string) => {
+    window.speechSynthesis.cancel()
+    const utter = new SpeechSynthesisUtterance(text)
+    utter.lang = 'en-US'
+    utter.rate = 0.85
+    window.speechSynthesis.speak(utter)
+  }, [])
+
   /* ── お手本を聞くボタン ── */
   const handlePlay = useCallback(() => {
     if (playing) return
@@ -183,6 +192,9 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
 
   /* ── 発音チェックボタン ── */
   const handlePronunciationCheck = useCallback(() => {
+    // 音声再生を必ず停止してから録音開始
+    window.speechSynthesis.cancel()
+    setPlaying(false)
     setPronError(null)
     setPronResult(null)
 
@@ -204,6 +216,8 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
     recognition.maxAlternatives = 1
 
     recognition.onstart = () => {
+      // 録音開始時点で再度cancel（念のため）
+      window.speechSynthesis.cancel()
       setListening(true)
       onPractice()
     }
@@ -510,7 +524,7 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
                       border: `1px solid ${v.style === 'casual' ? 'rgba(96,165,250,0.2)' : 'rgba(167,139,250,0.2)'}`,
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '2px' }}>
                       <span style={{
                         fontSize: '10px',
                         fontFamily: "'Noto Sans JP', sans-serif",
@@ -522,6 +536,21 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
                       }}>
                         {v.style === 'casual' ? 'カジュアル' : 'フォーマル'}
                       </span>
+                      <button
+                        onClick={() => playText(v.en)}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          cursor: 'pointer',
+                          fontSize: '14px',
+                          padding: '2px 4px',
+                          lineHeight: 1,
+                          opacity: 0.7,
+                        }}
+                        title="音声を聞く"
+                      >
+                        🔊
+                      </button>
                     </div>
                     <div style={{ fontFamily: "'Noto Sans JP', sans-serif", fontSize: '13px', color: 'var(--text)', fontWeight: 600 }}>
                       {v.en}
