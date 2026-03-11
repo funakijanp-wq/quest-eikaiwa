@@ -79,7 +79,8 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
   const [showComplete, setShowComplete] = useState(false)
   const [pronResult, setPronResult] = useState<PronunciationResult | null>(null)
   const [pronError, setPronError]   = useState<string | null>(null)
-  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null)
+  const recognitionRef  = useRef<SpeechRecognitionInstance | null>(null)
+  const pronTargetRef   = useRef<string>('')   // 最後にチェックしたフレーズ（リトライ用）
 
   // アニメーション状態
   const [sliding, setSliding]           = useState(false)
@@ -168,18 +169,19 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
     }, 220)
   }, [onNextPhrase])
 
-  /* ── テキスト読み上げ共通 ── */
+  /* ── テキスト読み上げ共通（録音中は完全ガード） ── */
   const playText = useCallback((text: string) => {
+    if (listening) return   // 録音中は再生禁止
     window.speechSynthesis.cancel()
     const utter = new SpeechSynthesisUtterance(text)
     utter.lang = 'en-US'
     utter.rate = 0.85
     window.speechSynthesis.speak(utter)
-  }, [])
+  }, [listening])
 
-  /* ── お手本を聞くボタン ── */
+  /* ── お手本を聞くボタン（録音中は完全ガード） ── */
   const handlePlay = useCallback(() => {
-    if (playing) return
+    if (playing || listening) return   // 録音中は再生禁止
     window.speechSynthesis.cancel()
     const utter = new SpeechSynthesisUtterance(displayPhrase.en)
     utter.lang = 'en-US'
@@ -188,11 +190,13 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
     utter.onend   = () => setPlaying(false)
     utter.onerror = () => setPlaying(false)
     window.speechSynthesis.speak(utter)
-  }, [displayPhrase.en, playing])
+  }, [displayPhrase.en, playing, listening])
 
-  /* ── 発音チェックボタン ── */
-  const handlePronunciationCheck = useCallback(() => {
-    // 音声再生を必ず停止してから録音開始
+  /* ── 発音チェック共通ロジック（メイン・バリエーション共用） ── */
+  const handlePronunciationCheck = useCallback((phraseText: string) => {
+    pronTargetRef.current = phraseText
+
+    // ① まず全音声を強制停止・再生状態をリセット
     window.speechSynthesis.cancel()
     setPlaying(false)
     setPronError(null)
@@ -216,7 +220,7 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
     recognition.maxAlternatives = 1
 
     recognition.onstart = () => {
-      // 録音開始時点で再度cancel（念のため）
+      // ③ 認識開始時も念のためキャンセル
       window.speechSynthesis.cancel()
       setListening(true)
       onPractice()
@@ -224,7 +228,7 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
 
     recognition.onresult = (event) => {
       const text = event.results[0][0].transcript
-      const result = calcPronunciation(displayPhrase.en, text)
+      const result = calcPronunciation(phraseText, text)
       setPronResult(result)
       setListening(false)
 
@@ -261,8 +265,11 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
       setListening(false)
     }
 
-    recognition.start()
-  }, [displayPhrase.en, onPractice, onXpGain, step2])
+    // ② 音声が完全に止まるのを待ってから録音開始（500ms）
+    setTimeout(() => {
+      recognition.start()
+    }, 500)
+  }, [onPractice, onXpGain, step2])
 
   /* ── Threads投稿ボタン ── */
   const handleThreads = useCallback(async () => {
@@ -536,21 +543,45 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
                       }}>
                         {v.style === 'casual' ? 'カジュアル' : 'フォーマル'}
                       </span>
-                      <button
-                        onClick={() => playText(v.en)}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          cursor: 'pointer',
-                          fontSize: '14px',
-                          padding: '2px 4px',
-                          lineHeight: 1,
-                          opacity: 0.7,
-                        }}
-                        title="音声を聞く"
-                      >
-                        🔊
-                      </button>
+                      <div style={{ display: 'flex', gap: '4px' }}>
+                        <button
+                          onClick={() => playText(v.en)}
+                          disabled={listening}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            cursor: listening ? 'not-allowed' : 'pointer',
+                            fontSize: '13px',
+                            padding: '2px 5px',
+                            lineHeight: 1,
+                            opacity: listening ? 0.3 : 0.75,
+                            borderRadius: '6px',
+                          }}
+                          title="お手本を聞く"
+                        >
+                          🔊
+                        </button>
+                        <button
+                          onClick={() => !listening && handlePronunciationCheck(v.en)}
+                          disabled={listening}
+                          style={{
+                            background: listening ? 'rgba(239,68,68,0.08)' : 'rgba(255,215,0,0.08)',
+                            border: `1px solid ${listening ? 'rgba(239,68,68,0.2)' : 'rgba(255,215,0,0.2)'}`,
+                            cursor: listening ? 'not-allowed' : 'pointer',
+                            fontSize: '11px',
+                            padding: '2px 6px',
+                            lineHeight: 1,
+                            borderRadius: '6px',
+                            color: listening ? '#ef4444' : 'var(--gold)',
+                            fontFamily: "'Noto Sans JP', sans-serif",
+                            fontWeight: 700,
+                            opacity: listening ? 0.5 : 1,
+                          }}
+                          title="発音チェック"
+                        >
+                          🎤
+                        </button>
+                      </div>
                     </div>
                     <div style={{ fontFamily: "'Noto Sans JP', sans-serif", fontSize: '13px', color: 'var(--text)', fontWeight: 600 }}>
                       {v.en}
@@ -593,7 +624,7 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
           result={pronResult}
           error={pronError}
           listening={listening}
-          onRetry={() => { setPronResult(null); setPronError(null); handlePronunciationCheck() }}
+          onRetry={() => { setPronResult(null); setPronError(null); handlePronunciationCheck(pronTargetRef.current || displayPhrase.en) }}
         />
       )}
 
@@ -612,7 +643,7 @@ export default function HomeTab({ currentPhrase, onPractice, onNextPhrase, onXpG
 
           <button
             className={`btn-gold-main ${step2 ? 'done' : ''} ${listening ? 'pron-listening' : ''}`}
-            onClick={listening ? undefined : handlePronunciationCheck}
+            onClick={listening ? undefined : () => handlePronunciationCheck(displayPhrase.en)}
             disabled={listening}
             style={listening ? { animation: 'micPulse 0.8s ease-in-out infinite' } : undefined}
           >
